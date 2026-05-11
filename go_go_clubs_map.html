@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Go-Go Clubs</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Outfit',sans-serif;background:#1a0a2e}
+#app{display:flex;height:100vh}
+
+/* ── Sidebar ── */
+#sidebar{
+  width:300px;min-width:300px;
+  display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#2d0e5a 0%,#1a0a2e 100%);
+  border-right:1px solid rgba(160,100,255,.2);
+  transition:width .28s cubic-bezier(.4,0,.2,1),min-width .28s cubic-bezier(.4,0,.2,1);
+  overflow:hidden;
+}
+#sidebar.collapsed{width:52px;min-width:52px}
+
+/* header */
+#sidebar-header{
+  display:flex;align-items:center;gap:10px;
+  padding:18px 14px 14px;
+  border-bottom:1px solid rgba(160,100,255,.2);
+  flex-shrink:0;
+}
+#toggle-btn{
+  background:rgba(160,100,255,.15);border:1px solid rgba(160,100,255,.3);
+  cursor:pointer;padding:6px 8px;border-radius:8px;
+  color:#c084fc;font-size:18px;display:flex;align-items:center;line-height:1;
+  flex-shrink:0;transition:background .15s;
+}
+#toggle-btn:hover{background:rgba(160,100,255,.3)}
+.header-text{display:flex;flex-direction:column;gap:1px;overflow:hidden}
+#sidebar-title{
+  font-size:15px;font-weight:700;color:#f0e6ff;
+  white-space:nowrap;overflow:hidden;letter-spacing:.02em;
+}
+#sidebar-sub{font-size:11px;color:#a78bc4;white-space:nowrap;letter-spacing:.04em;text-transform:uppercase}
+
+/* search */
+#search-wrap{padding:12px 14px;border-bottom:1px solid rgba(160,100,255,.15);flex-shrink:0;position:relative}
+#search-icon{position:absolute;left:24px;top:50%;transform:translateY(-50%);color:#9b6fd4;font-size:14px;pointer-events:none}
+#search{
+  width:100%;padding:8px 10px 8px 32px;
+  font-size:13px;font-family:'Outfit',sans-serif;
+  border:1px solid rgba(160,100,255,.25);border-radius:8px;
+  background:rgba(255,255,255,.07);color:#f0e6ff;outline:none;
+  transition:border-color .15s,background .15s;
+}
+#search::placeholder{color:#7a5a9a}
+#search:focus{border-color:#a855f7;background:rgba(255,255,255,.11)}
+
+/* count badge */
+#count{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 14px;border-bottom:1px solid rgba(160,100,255,.15);flex-shrink:0;
+}
+#count-text{font-size:11px;color:#9b6fd4;letter-spacing:.03em;text-transform:uppercase}
+#count-badge{
+  font-size:11px;font-weight:600;
+  background:rgba(168,85,247,.25);color:#d8b4fe;
+  padding:2px 8px;border-radius:20px;border:1px solid rgba(168,85,247,.3);
+}
+
+/* list */
+#list{overflow-y:auto;flex:1;scrollbar-width:thin;scrollbar-color:#4a1a7a #1a0a2e}
+#list::-webkit-scrollbar{width:4px}
+#list::-webkit-scrollbar-track{background:#1a0a2e}
+#list::-webkit-scrollbar-thumb{background:#4a1a7a;border-radius:2px}
+
+.club-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 14px;cursor:pointer;
+  border-bottom:1px solid rgba(160,100,255,.08);
+  transition:background .12s;
+}
+.club-item:hover{background:rgba(160,100,255,.12)}
+.club-item.active{background:rgba(168,85,247,.22);border-left:3px solid #a855f7}
+.club-item:not(.active){border-left:3px solid transparent}
+.club-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#7c3aed;border:1px solid #a855f7;flex-shrink:0;
+  transition:background .12s;
+}
+.club-item.active .club-dot{background:#e879f9;border-color:#f0abfc}
+.club-text{overflow:hidden}
+.club-name{font-size:13px;font-weight:500;color:#e9d5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.club-addr{font-size:11px;color:#7a5a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+
+/* map */
+#map-wrap{flex:1;position:relative}
+#map{width:100%;height:100%}
+
+/* popup */
+.leaflet-popup-content-wrapper{
+  border-radius:10px!important;
+  background:#2d0e5a!important;
+  border:1px solid rgba(168,85,247,.4)!important;
+  box-shadow:0 4px 20px rgba(0,0,0,.5)!important;
+}
+.leaflet-popup-content{margin:12px 16px!important;font-family:'Outfit',sans-serif!important}
+.leaflet-popup-tip{background:#2d0e5a!important}
+.popup-name{font-weight:600;font-size:13px;color:#e9d5ff;margin-bottom:3px}
+.popup-addr{font-size:12px;color:#9b6fd4}
+.leaflet-popup-close-button{color:#a78bc4!important;font-size:16px!important;top:6px!important;right:8px!important}
+
+/* collapsed hidden items */
+#sidebar.collapsed #search-wrap,
+#sidebar.collapsed #list,
+#sidebar.collapsed #count,
+#sidebar.collapsed .header-text{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <button id="toggle-btn" aria-label="Toggle sidebar">&#9776;</button>
+      <div class="header-text">
+        <span id="sidebar-title">Go-Go Clubs</span>
+        <span id="sidebar-sub">DC Metro Area</span>
+      </div>
+    </div>
+    <div id="search-wrap">
+      <span id="search-icon">&#128269;</span>
+      <input id="search" type="text" placeholder="Search venues…"/>
+    </div>
+    <div id="count"><span id="count-text">Venues</span><span id="count-badge"></span></div>
+    <div id="list"></div>
+  </div>
+  <div id="map-wrap"><div id="map"></div></div>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded', function() {
+const clubs = [
+  {name:"1865 Steak Seafood & Cigars",addr:"2350 Washington Pl NE, Washington, DC 20011",lat:38.9216927,lng:-76.9940453},
+  {name:"5 Sisters",addr:"12617 Laurel - Bowie Rd",lat:39.0635508,lng:-76.8382344},
+  {name:"63Thirty Five Club",addr:"6335 Jahnke Rd",lat:37.5194083,lng:-77.5134806},
+  {name:"90 Degrees Restaurant",addr:"8509 Rixlew Ln, Manassas, VA 20109",lat:38.7725019,lng:-77.5018939},
+  {name:"9:30 Club",addr:"815 V St NW",lat:38.9180315,lng:-77.0236641},
+  {name:"American Legion - Leesburg",addr:"21 Loudoun St SE, Leesburg, VA 20175",lat:39.1137435,lng:-77.5637767},
+  {name:"Aqua Lounge",addr:"1818 New York Ave NE",lat:38.9176707,lng:-76.9767169},
+  {name:"Babylon",addr:"3081 Golansky Blvd",lat:38.6513121,lng:-77.3045084},
+  {name:"Babylon Futbol Cafe",addr:"3501 S Jefferson St, Falls Church, VA 22041",lat:38.848859,lng:-77.117358},
+  {name:"Bald Eagle Recreation Center",addr:"",lat:38.8189374,lng:-77.0101801},
+  {name:"Barnett's",addr:"601 Division Ave NE",lat:38.8973192,lng:-76.9257819},
+  {name:"Bethesda Jazz & Blues",addr:"7719 Wisconsin Ave",lat:38.987269,lng:-77.094529},
+  {name:"Black Hole",addr:"3401 Georgia Ave NW",lat:38.9322545,lng:-77.0233865},
+  {name:"Black Scorpio",addr:"4849 Lydell Rd",lat:38.9262015,lng:-76.9233571},
+  {name:"Bliss",addr:"2122 24th Pl NE",lat:38.919831,lng:-76.9716289},
+  {name:"Bravo Bravo",addr:"1001 Connecticut Ave NW",lat:38.9027615,lng:-77.0391631},
+  {name:"Breeze's Metro Club",addr:"2335 Bladensburg Rd NE",lat:38.9213874,lng:-76.9688269},
+  {name:"Bumpers",addr:"1360 Okie St NE",lat:38.9147026,lng:-76.9852801},
+  {name:"Byrne Manor",addr:"1501 Southern Ave SE",lat:38.8358474,lng:-76.9786565},
+  {name:"Cafe Asia",addr:"1720 I St NW, Washington, DC 20006",lat:38.9010432,lng:-77.0403996},
+  {name:"Celebrity Hall",addr:"3401 Georgia Ave NW, Washington, DC 20010",lat:38.932219,lng:-77.0233798},
+  {name:"CFE",addr:"7758 Marlboro Pike",lat:38.844696,lng:-76.871117},
+  {name:"Champions Fitness",addr:"3400 14th St NW",lat:38.9315658,lng:-77.032923},
+  {name:"Chateau",addr:"3439 Benning Rd NE, Washington, DC 20019",lat:38.896011,lng:-76.9562052},
+  {name:"Chapter 3",addr:"901 1st St SE",lat:38.8791783,lng:-77.0061849},
+  {name:"Cheriys",addr:"21 Atlantic St SW",lat:38.831646,lng:-77.0082675},
+  {name:"Cherry's",addr:"7929 Central Ave",lat:38.8886422,lng:-76.8686129},
+  {name:"Citizens & Culture",addr:"8113 Georgia Ave",lat:38.9909414,lng:-77.0261308},
+  {name:"Classics",addr:"4591 Allentown Rd",lat:38.8275907,lng:-76.8767229},
+  {name:"Club 24",addr:"2122 24th Pl NE",lat:38.9199656,lng:-76.9717214},
+  {name:"Club Elite",addr:"3285 Brinkley Rd",lat:38.8027623,lng:-76.951768},
+  {name:"Club H2O",addr:"800 Water St SW",lat:38.8796419,lng:-77.0248906},
+  {name:"Club 55",addr:"51-55 K St SE",lat:38.8782719,lng:-77.0073344},
+  {name:"Club Lebaron",addr:"8133 Barlowe Rd, Hyattsville, MD 20785",lat:38.9191,lng:-76.8659405},
+  {name:"Club One",addr:"",lat:38.7213241,lng:-77.1257461},
+  {name:"Club U",addr:"",lat:38.9173079,lng:-77.0323852},
+  {name:"Coliseum Club",addr:"203 M St NE",lat:38.9053866,lng:-77.0028312},
+  {name:"Collective Encore",addr:"10221 Wincopin Cir, Columbia, MD 21044",lat:39.2155315,lng:-76.8560866},
+  {name:"Crampton Auditorium",addr:"2455 6th St NW, Washington, DC 20059",lat:38.9245076,lng:-77.0208846},
+  {name:"Curley's Harbor",addr:"5 N Fremont Ave, Baltimore, MD 21201",lat:39.2893865,lng:-76.6288679},
+  {name:"Cuzco's",addr:"2051 University Blvd E, Hyattsville, MD 20783",lat:38.9830282,lng:-76.9771867},
+  {name:"Da Berg Lounge",addr:"4317 Dale Blvd",lat:38.646347,lng:-77.3397316},
+  {name:"DC Armory",addr:"2001 E Capitol St SE",lat:38.8883933,lng:-76.9756474},
+  {name:"Del Rio",addr:"1511 University Blvd E",lat:38.9844452,lng:-76.9821614},
+  {name:"DeZulu Cave",addr:"2221 Adams Pl NE",lat:38.9189842,lng:-76.9736892},
+  {name:"DC Star",addr:"2135 Queens Chapel Rd NE",lat:38.9199294,lng:-76.9724268},
+  {name:"DC Tunnel",addr:"2135 Queens Chapel Rd NE",lat:38.9198658,lng:-76.9723839},
+  {name:"Deno's",addr:"2335 Bladensburg Rd NE",lat:38.9213352,lng:-76.9688537},
+  {name:"DeRevolution Cafe",addr:"8909 Central Ave, Capitol Heights, MD 20743",lat:38.8905236,lng:-76.8514172},
+  {name:"De'Unique",addr:"8452 Ardwick Ardmore Rd",lat:38.9410886,lng:-76.8625162},
+  {name:"Diamond Lounge",addr:"7203 Little River Turnpike",lat:38.8288247,lng:-77.1931771},
+  {name:"District E",addr:"701 7th St NW",lat:38.8993196,lng:-77.0205524},
+  {name:"Dinosaurs",addr:"13501 Baltimore Ave",lat:39.0750555,lng:-76.867294},
+  {name:"Dream",addr:"1350 Okie St NE",lat:38.9145123,lng:-76.9858801},
+  {name:"Eastside",addr:"1824 Half St SW",lat:38.8674565,lng:-77.0103203},
+  {name:"Echostage",addr:"2135 Queens Chapel Rd NE",lat:38.9200097,lng:-76.9724845},
+  {name:"Edge",addr:"",lat:38.877778,lng:-77.0066671},
+  {name:"Encore",addr:"1401 University Blvd E #104",lat:38.9861234,lng:-76.9842592},
+  {name:"Evans Grill",addr:"9206 D'Arcy Rd",lat:38.8524094,lng:-76.8470281},
+  {name:"Fairlanes",addr:"4717 St Barnabas Rd, Temple Hills, MD 20748",lat:38.8251006,lng:-76.9478322},
+  {name:"Famous Lounge",addr:"5010 Brown Station Rd, Upper Marlboro, MD 20772",lat:38.8206016,lng:-76.7645839},
+  {name:"Fast Eddie's",addr:"4801 Allentown Road",lat:38.8197319,lng:-76.8896927},
+  {name:"Felicity's",addr:"707 H St NE, Washington, DC 20002",lat:38.8999947,lng:-76.9957876},
+  {name:"Fire Station 1",addr:"8131 Georgia Ave, Silver Spring, MD 20910",lat:38.9915066,lng:-77.0261756},
+  {name:"Fifth Column",addr:"915 F St NW",lat:38.8976174,lng:-77.0247467},
+  {name:"Fur",addr:"33 Patterson St NE",lat:38.9062538,lng:-77.0080209},
+  {name:"Hangar Club",addr:"6410 Old Branch Ave",lat:38.8014717,lng:-76.9041682},
+  {name:"Hillside Firehouse",addr:"1234 Larchmont Ave",lat:38.8723011,lng:-76.9223048},
+  {name:"Home",addr:"911 F St NW, Washington, DC 20004",lat:38.8976225,lng:-77.0246219},
+  {name:"The Howard Theatre",addr:"620 T St NW, Washington, DC 20001",lat:38.9153738,lng:-77.0210891},
+  {name:"IBEX",addr:"5832 Georgia Ave NW",lat:38.9609396,lng:-77.0284726},
+  {name:"Ibiza",addr:"1222 First St NE",lat:38.9066985,lng:-77.0063453},
+  {name:"Icebox",addr:"2221 Adams Pl NE",lat:38.9188799,lng:-76.9736128},
+  {name:"Icon",addr:"2106 Crain Hwy",lat:38.6531402,lng:-76.8779362},
+  {name:"Infuse",addr:"6339 Allentown Rd, Temple Hills, MD 20748",lat:38.8023031,lng:-76.9091306},
+  {name:"Irving's",addr:"5915 Athena St",lat:38.8870449,lng:-76.904454},
+  {name:"Ivory's Uptown",addr:"2900 North Ave, Richmond, VA 23222",lat:37.5702464,lng:-77.4331389},
+  {name:"Ivy City Smokehouse",addr:"1356 Okie St NE",lat:38.9145872,lng:-76.9854906},
+  {name:"Izora's",addr:"1117 East-West Hwy",lat:38.9888196,lng:-77.0275368},
+  {name:"Jay's Sports Lounge",addr:"2866 Jefferson Davis Hwy",lat:38.4626706,lng:-77.4054209},
+  {name:"Karma",addr:"2221 Adams Pl NE",lat:38.9187713,lng:-76.9735511},
+  {name:"Kilimanjaro",addr:"1724 California St NW",lat:38.9175702,lng:-77.0408464},
+  {name:"La Fountaine Bleu",addr:"7963 Annapolis Rd",lat:38.9539535,lng:-76.8735346},
+  {name:"Lamont's Nightclub",addr:"4400 Livingston Rd",lat:38.596911,lng:-77.0900402},
+  {name:"Le Pearl",addr:"7929 Central Ave",lat:38.8885837,lng:-76.8686035},
+  {name:"Legends",addr:"3225 Naylor Rd",lat:38.8493215,lng:-76.9580517},
+  {name:"Lisp Restaurant and Lounge",addr:"6339 Allentown Rd Ste A, Temple Hills, MD 20748",lat:38.8023031,lng:-76.9091306},
+  {name:"Love",addr:"1350 Okie St NE",lat:38.9144633,lng:-76.985856},
+  {name:"Lulu's",addr:"1227 22nd St NW",lat:38.9063046,lng:-77.0486093},
+  {name:"Mad Chef",addr:"7929 Central Ave",lat:38.8886943,lng:-76.8686236},
+  {name:"Martini's",addr:"725 Cady Dr, Fort Washington, MD 20744",lat:38.7595676,lng:-76.9974225},
+  {name:"Martin's Crosswinds",addr:"7400 Greenway Center Dr",lat:38.9899289,lng:-76.8826856},
+  {name:"Marygolds",addr:"8827 Annapolis Rd",lat:38.9590549,lng:-76.8641575},
+  {name:"Masonic Temple",addr:"1000 U St NW",lat:38.916709,lng:-77.0262962},
+  {name:"Maverick Room",addr:"2323 4th St NE",lat:38.9207598,lng:-77.0002788},
+  {name:"Mexico Lindo MXL",addr:"5652 Annapolis Rd",lat:38.9402239,lng:-76.9190826},
+  {name:"Millenium",addr:"1511 University Blvd E",lat:38.9844493,lng:-76.9822593},
+  {name:"Mirage",addr:"901 1st St SE",lat:38.8791783,lng:-77.0062386},
+  {name:"My Place",addr:"12150 Central Ave",lat:38.9009159,lng:-76.7952691},
+  {name:"Nations",addr:"1015 Half St SE",lat:38.8780504,lng:-77.0078492},
+  {name:"Nexus",addr:"901 1st St SE",lat:38.8791804,lng:-77.0061313},
+  {name:"Neon Moon",addr:"4529 Shepherdstown Rd",lat:39.4503527,lng:-77.8791663},
+  {name:"Nipsey's",addr:"5753 Crain Hwy",lat:38.8122373,lng:-76.7419068},
+  {name:"Odyssey",addr:"1421 Kenilworth Avenue Northeast",lat:38.9088382,lng:-76.9364508},
+  {name:"Onyx",addr:"1815 M St NW",lat:38.9058804,lng:-77.042396},
+  {name:"Oxon Hill Manor",addr:"6901 Oxon Hill Rd",lat:38.7938834,lng:-77.0059051},
+  {name:"Ozio's",addr:"1813 M St NW",lat:38.9058858,lng:-77.0425055},
+  {name:"Panorama Room",addr:"1600 Morris Road SE, Washington DC 20020",lat:38.8581476,lng:-76.982034},
+  {name:"Paradigm",addr:"5010 Brown Station Rd, Upper Marlboro, MD 20772",lat:38.8205703,lng:-76.7646161},
+  {name:"Paragon",addr:"7416 Baltimore Ave",lat:38.98145,lng:-76.938289},
+  {name:"PG Ballroom",addr:"2411 Pinebrook Ave",lat:38.9236391,lng:-76.8941343},
+  {name:"Piano Keys Restaurant",addr:"7651 Matapeake Business Dr, Brandywine, MD 20613",lat:38.674956,lng:-76.870423},
+  {name:"Platinum",addr:"915 F St NW, Washington, DC 20004",lat:38.8975557,lng:-77.0247533},
+  {name:"Power",addr:"2335 Bladensburg Rd NE",lat:38.9214385,lng:-76.9687893},
+  {name:"Public Bar",addr:"1214 18th St NW",lat:38.9062804,lng:-77.0419183},
+  {name:"Red Door Lounge",addr:"1000 N Payson St",lat:39.2998636,lng:-76.6495715},
+  {name:"Republic Gardens",addr:"1355 U St NW",lat:38.9173336,lng:-77.0312582},
+  {name:"Rhythms",addr:"7752 Landover Rd",lat:38.9284155,lng:-76.8803663},
+  {name:"Ritz",addr:"917 E St NW",lat:38.8962885,lng:-77.0242896},
+  {name:"RSVP",addr:"401 M St SW",lat:38.8767075,lng:-77.0181687},
+  {name:"Safari Club",addr:"4306 Georgia Ave NW",lat:38.9432172,lng:-77.0261232},
+  {name:"Sax",addr:"734 11th St NW",lat:38.8993568,lng:-77.0272321},
+  {name:"The Scene",addr:"2221 Adams Pl NE, Washington, DC 20018",lat:38.9189423,lng:-76.9735851},
+  {name:"Shark Bar",addr:"2056 Crain Hwy",lat:38.6541576,lng:-76.8775198},
+  {name:"Silver Spring Armory",addr:"925 Wayne Ave",lat:38.9953775,lng:-77.0253208},
+  {name:"Skylark Lounge",addr:"1943 New York Ave NE",lat:38.916877,lng:-76.975364},
+  {name:"Sobe Lounge",addr:"10621 Greenbelt Rd #201",lat:38.9881556,lng:-76.8214948},
+  {name:"The Spot",addr:"5000 Marlboro Pike, Capitol Heights, MD 20743",lat:38.8711181,lng:-76.9228266},
+  {name:"Spy Club",addr:"",lat:38.9005367,lng:-77.0327881},
+  {name:"Stadium Club",addr:"2127 Queens Chapel Rd NE",lat:38.9196576,lng:-76.9722331},
+  {name:"State Theatre",addr:"220 N Washington St, Falls Church, VA 22046",lat:38.8829788,lng:-77.1696806},
+  {name:"Sugar Kane Palace",addr:"221 Riggs Rd NE",lat:38.9556824,lng:-77.0030642},
+  {name:"Taj Mahal",addr:"2122 24th Pl NE",lat:38.9198884,lng:-76.9716718},
+  {name:"Takoma Station",addr:"6914 4th St NW",lat:38.9742382,lng:-77.0182721},
+  {name:"Tandoori Nights",addr:"14633 Jefferson Davis Hwy, Woodbridge, VA 22191",lat:38.6343801,lng:-77.2688906},
+  {name:"Teamsters Hall",addr:"6000 Erdman Ave",lat:39.3011329,lng:-76.5451705},
+  {name:"Throw Social",addr:"1401 Okie St NE #102",lat:38.914414,lng:-76.9841697},
+  {name:"Tracks",addr:"1111 1st St SE",lat:38.8772288,lng:-77.0062483},
+  {name:"Triples Nightclub / Gerald's",addr:"3714 Branch Ave",lat:38.8415877,lng:-76.9472586},
+  {name:"Tradewinds",addr:"5859 Allentown Way",lat:38.8006417,lng:-76.9057962},
+  {name:"Ultrabar",addr:"911 F St NW, Washington, DC 20004",lat:38.8975443,lng:-77.0246206},
+  {name:"Urban Crab Boil",addr:"3310 Donnell Dr",lat:38.8458831,lng:-76.8829396},
+  {name:"Utopia",addr:"7752 Landover Rd",lat:38.9283352,lng:-76.8804173},
+  {name:"VFW",addr:"2601 Ritchie Rd",lat:38.8537438,lng:-76.8711256},
+  {name:"Washington Coliseum",addr:"1140 3rd St NE, Washington, DC 20002",lat:38.9050362,lng:-77.0029163},
+  {name:"Wilmer's Park",addr:"15710 Brandywine Rd",lat:38.6752617,lng:-76.7979207},
+  {name:"W.U.S.T.",addr:"815 V St NW",lat:38.9179282,lng:-77.0236574},
+  {name:"X4B Lounge",addr:"3279 Brinkley Rd",lat:38.8026929,lng:-76.9517481},
+  {name:"Zanzibar",addr:"700 Water St SW",lat:38.8786264,lng:-77.0236734}
+];
+
+const map = L.map('map').setView([38.92, -77.0], 10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19}).addTo(map);
+
+function makePin(active){
+  const bg = active ? '#e879f9' : '#7c3aed';
+  const border = active ? '#f5d0fe' : '#c084fc';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+    <defs><filter id="s" x="-30%" y="-10%" width="160%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.45)"/></filter></defs>
+    <path d="M14 0C6.27 0 0 6.27 0 14c0 9.33 14 22 14 22s14-12.67 14-22C28 6.27 21.73 0 14 0z" fill="${bg}" filter="url(#s)"/>
+    <circle cx="14" cy="14" r="8" fill="rgba(255,255,255,0.15)"/>
+    <rect x="10" y="10" width="8" height="9" rx="1" fill="white" opacity="0.95"/>
+    <rect x="12" y="15" width="4" height="4" rx="0.5" fill="${bg}"/>
+    <rect x="11" y="11" width="2" height="2" rx="0.3" fill="${bg}" opacity="0.8"/>
+    <rect x="15" y="11" width="2" height="2" rx="0.3" fill="${bg}" opacity="0.8"/>
+    <rect x="11" y="13.5" width="2" height="1.5" rx="0.3" fill="${bg}" opacity="0.8"/>
+    <rect x="15" y="13.5" width="2" height="1.5" rx="0.3" fill="${bg}" opacity="0.8"/>
+  </svg>`;
+  return L.divIcon({html:svg,className:'',iconSize:[28,36],iconAnchor:[14,36],popupAnchor:[0,-36]});
+}
+
+const pinIcon = makePin(false);
+const pinActive = makePin(true);
+
+const markers = clubs.map((c,i)=>{
+  const m = L.marker([c.lat,c.lng],{icon:pinIcon}).addTo(map);
+  m.bindPopup('<div class="popup-name">'+c.name+'</div>'+(c.addr?'<div class="popup-addr">'+c.addr+'</div>':''));
+  m.on('click',()=>selectClub(i));
+  return m;
+});
+
+let activeIdx = null;
+let filtered = clubs.map((_,i)=>i);
+
+function renderList(indices){
+  const list = document.getElementById('list');
+  document.getElementById('count-badge').textContent = indices.length+' / '+clubs.length;
+  list.innerHTML = '';
+  indices.forEach(i=>{
+    const c = clubs[i];
+    const div = document.createElement('div');
+    div.className = 'club-item'+(activeIdx===i?' active':'');
+    div.innerHTML = '<div class="club-dot"></div><div class="club-text"><div class="club-name">'+c.name+'</div>'+(c.addr?'<div class="club-addr">'+c.addr+'</div>':'')+'</div>';
+    div.addEventListener('click',()=>selectClub(i));
+    list.appendChild(div);
+  });
+}
+
+function selectClub(i){
+  if(activeIdx!==null && markers[activeIdx]) markers[activeIdx].setIcon(pinIcon);
+  activeIdx = i;
+  markers[i].setIcon(pinActive);
+  const currentZoom = map.getZoom();
+  map.flyTo([clubs[i].lat,clubs[i].lng], Math.max(currentZoom, 16), {duration:0.6});
+  map.once('moveend', function(){ markers[i].openPopup(); });
+  renderList(filtered);
+  const items = document.querySelectorAll('.club-item');
+  const idx2 = filtered.indexOf(i);
+  if(idx2>=0 && items[idx2]) items[idx2].scrollIntoView({block:'nearest'});
+}
+
+renderList(filtered);
+
+document.getElementById('search').addEventListener('input',function(){
+  const q = this.value.trim().toLowerCase();
+  if(activeIdx!==null){markers[activeIdx].setIcon(pinIcon);activeIdx=null;}
+  filtered = q ? clubs.map((_,i)=>i).filter(i=>clubs[i].name.toLowerCase().includes(q)||clubs[i].addr.toLowerCase().includes(q)) : clubs.map((_,i)=>i);
+  renderList(filtered);
+});
+
+document.getElementById('toggle-btn').addEventListener('click',function(){
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  setTimeout(()=>map.invalidateSize(),270);
+});
+}); // end DOMContentLoaded
+</script>
+</body>
+</html>
